@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<!--
+================================================================================
+PATCH GUIDE  (search this file for "PATCH:" to jump between notes)
+Script  : ACL_Histopathology_Template_FGS_HysterectomyAndBSO_v1
+Lab     : ACL Histopathology Lab
+Purpose : Tick findings, get a microscopy draft plus impression and remarks.
+
+FILE MAP (top to bottom)
+  1. style       colours and layout
+  2. header      lab name and script name shown on screen
+  3. form        what the pathologist or transcriptionist ticks and types
+  4. .out panel  draft preview, warnings, buttons
+  5. script      turns the ticks into sentences
+
+HOW IT WORKS
+  Every click or keystroke runs update(), which rebuilds the whole draft.
+  Most findings need TWO edits:
+    (a) the control in the HTML (what is seen on screen), and
+    (b) the line in the matching JavaScript function (what is printed).
+  The two are linked by the control's id (checkbox, text) or name (radio).
+  The label text and the printed text are separate: change both.
+
+ID PREFIXES
+  c_ cervix      e_ endometrium     m_ myometrium
+  oa_ ovary A (right or one)        ob_ ovary B (left or the other)
+  t_ tubes       ta_ , tb_ tube received boxes
+  i_ impression
+
+SAFE PATCHING ROUTINE
+  1. Copy this file. Name it with the next version, e.g. ..._v2.html
+  2. Edit the copy in a plain text editor (VS Code, Notepad++), not Word.
+  3. Change the script name in the header and add a line to the change log below.
+  4. Open the file in a browser. If the preview is empty or ticks do nothing,
+     press F12, open Console, and read the line number of the error.
+     The usual causes are a missing quote, comma, bracket or a mistyped id.
+  5. Run the test checklist.
+  6. Make the same change on the printed A4 form. It is a separate document and
+     does NOT update from this file. Change its script name too.
+  7. Record the new version under the lab's document control.
+  Editing a copy of this file does not update any web page already published
+  or any copy already shared. Replace those separately.
+
+TEST CHECKLIST (compare the draft with how you would dictate it)
+  [ ] Empty form: no organ is reported by default
+  [ ] Each new or changed option, alone and with its neighbours
+  [ ] Uterus and cervix only (no ovary or tube boxes ticked)
+  [ ] Both ovaries and tubes; one side only; unoriented (One / The other)
+  [ ] Hydrosalpinx / hematosalpinx on each side, and the impression lines
+  [ ] Both copy buttons, with and without separate paragraphs (no blank lines)
+  [ ] New case clears everything
+
+RULES TO KEEP
+  - Every id must be unique.
+  - Do not report a tissue unless it has been ticked or filled in.
+  - The file is self-contained: no external libraries, no saved patient data.
+
+CHANGE LOG (add new entries at the top)
+  v1  27 Nov 2026  Hydrosalpinx and hematosalpinx; patch notes added
+  v1  26 Nov 2026  First version: received boxes, specimen type, single-choice
+                   endometrial pattern, no blank lines in copied text
+================================================================================
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ACL Histopathology Lab – Hysterectomy and BSO Microscopy</title>
+<style>
+/* PATCH: COLOURS. The first :root line is light mode, the second is dark mode.
+   --hx headings and buttons, --eo accent line and warnings, --ink text,
+   --bg page, --card panels, --field input boxes. Change both lines together. */
+:root{--bg:#f6f4f8;--card:#fff;--ink:#231c2e;--mute:#6a6176;--line:#ddd6e4;--hx:#4b2e6f;--hxink:#fff;--eo:#b8416f;--tint:#f2ecf8;--field:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#15111b;--card:#1e1927;--ink:#ece7f2;--mute:#a79db6;--line:#383044;--hx:#b79ae0;--hxink:#1b1226;--eo:#ee8fb4;--tint:#2a2237;--field:#17131f}}
+*{box-sizing:border-box}
+/* PATCH: keep this rule. Collapsing of unticked sections depends on it. */
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{border-bottom:4px solid var(--eo);background:var(--card);padding:16px 20px}
+header h1{margin:0;font-size:1.45rem;color:var(--hx)}
+header p{margin:4px 0 0;color:var(--mute);font:12.5px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+/* PATCH: LAYOUT. Two columns (form, draft); one column below 860px width. */
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+section,.out{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+form{display:flex;flex-direction:column;gap:14px;min-width:0}
+h2{margin:0 0 8px;font-size:1.02rem;color:var(--hx)}
+label.opt{display:flex;gap:9px;align-items:flex-start;padding:4px 6px;border-radius:6px;cursor:pointer}
+label.opt:hover,label.opt:has(input:checked){background:var(--tint)}
+input[type=checkbox],input[type=radio]{accent-color:var(--hx);width:16px;height:16px;margin:3px 0 0;flex:none}
+.sub{margin:2px 0 6px 14px;padding-left:12px;border-left:2px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+.cap{font-size:.8rem;color:var(--mute);margin:6px 6px 2px}
+.text{display:block;margin:6px 6px 0;font-size:.8rem;color:var(--mute)}
+input[type=text],textarea{display:block;width:100%;margin-top:3px;padding:7px 9px;font:inherit;font-size:.93rem;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px}
+textarea{resize:vertical}
+.count input{display:inline-block;width:84px;margin:0 4px}
+.out{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:860px){.out{position:static;max-height:none}}
+#preview{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;min-height:150px;font-family:Georgia,"Times New Roman",serif;font-size:1rem;user-select:text}
+#warn{margin:10px 0 0;padding:0 0 0 18px;color:var(--eo);font-size:.85rem}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:inherit;font-weight:600;padding:8px 14px;border-radius:7px;border:1px solid var(--hx);background:var(--hx);color:var(--hxink);cursor:pointer}
+button.alt{background:transparent;color:var(--hx)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--eo);outline-offset:1px}
+.rec{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.rec input{margin:0;width:18px;height:18px}
+h2.heads{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+h2 small{font-weight:400;color:var(--mute);font-size:.8rem}
+#status{font-size:.85rem;color:var(--mute);margin-top:6px;min-height:1.3em}
+</style>
+</head>
+<body>
+<!-- PATCH: VERSION. Update the script name in the <p> line for every new version.
+     Also rename the file and update the printed form's header. -->
+<header>
+  <h1>ACL Histopathology Lab</h1>
+  <p>Script: ACL_Histopathology_Template_FGS_HysterectomyAndBSO_v1</p>
+</header>
+<main>
+<!-- PATCH: FORM. Patterns to copy when adding controls:
+     Tick any (multi-select), with a unique id:
+       <label class="opt"><input type="checkbox" id="c_new">Label</label>
+     Choose one (single-select), same name, different values:
+       <label class="opt"><input type="radio" name="grp" value="x">Label</label>
+     Add data-clearable to a radio so a second click unticks it.
+     Sub-options shown only when a checkbox is ticked:
+       <div class="sub" data-show="checkbox_id"> ... </div>
+     Sub-options shown only for one radio value:
+       <div class="sub" data-show-radio="radio_name:value"> ... </div>
+     Hidden sub-options keep their values, so the JavaScript must check the
+     parent first before printing them.
+     Add class "row" to the div to place options side by side. -->
+<form id="f" autocomplete="off">
+  <section>
+    <!-- PATCH: CERVIX. Sentences are built in function cervix().
+         To add a finding: add a checkbox here (before "Other"), then one
+         if(on("c_...")) line in cervix(). Extent options use name="c_ext". -->
+    <h2>Cervix</h2>
+    <label class="opt"><input type="checkbox" id="c_meta">Squamous metaplasia of endocervix</label>
+    <label class="opt"><input type="checkbox" id="c_lymph">Dense lymphocytic infiltration of stroma</label>
+    <label class="opt"><input type="checkbox" id="c_koil">Focal hyperplasia of ectocervix with koilocytic atypia</label>
+    <div class="sub" data-show="c_koil">
+      <label class="opt"><input type="radio" name="c_ext" value="one" data-clearable>Involving the lower one third of thickness</label>
+      <label class="opt"><input type="radio" name="c_ext" value="two" data-clearable>Involving the lower two thirds of thickness</label>
+      <label class="opt"><input type="radio" name="c_ext" value="full" data-clearable>Full thickness</label>
+    </div>
+    <label class="opt"><input type="checkbox" id="c_ker">Keratinisation</label>
+    <label class="text">Other cervical finding (continues “Sections from the cervix show …”)<input type="text" id="c_other"></label>
+  </section>
+
+  <section>
+    <!-- PATCH: ENDOMETRIUM. Built in function endometrium().
+         Cyclical patterns do not overlap, so they are radios named e_phase: add a new
+         pattern as another radio with a new value. Findings that can coexist
+         (like the polyp) are checkboxes under "Additional findings". -->
+    <h2>Uterus: endometrium</h2>
+    <div class="cap">Endometrial pattern (choose one)</div>
+    <label class="opt"><input type="radio" name="e_phase" value="" checked>Not selected</label>
+    <label class="opt"><input type="radio" name="e_phase" value="atr">Atrophic glands having occasional cystic dilatation</label>
+    <label class="opt"><input type="radio" name="e_phase" value="bas">Basal endometrial epithelium and glands</label>
+    <label class="opt"><input type="radio" name="e_phase" value="pro">Proliferative glands and stroma</label>
+    <div class="sub row" data-show-radio="e_phase:pro">
+      <label class="opt"><input type="radio" name="e_prophase" value="early" data-clearable>Early</label>
+      <label class="opt"><input type="radio" name="e_prophase" value="late" data-clearable>Late</label>
+    </div>
+    <label class="opt"><input type="radio" name="e_phase" value="sec">Secretory change</label>
+    <div class="sub row" data-show-radio="e_phase:sec">
+      <label class="opt"><input type="radio" name="e_secphase" value="early" data-clearable>Early</label>
+      <label class="opt"><input type="radio" name="e_secphase" value="late" data-clearable>Late</label>
+    </div>
+    <div class="cap">Additional findings</div>
+    <label class="opt"><input type="checkbox" id="e_pol">A polyp lined by basal endometrium, around a core of cellular stroma, irregularly dilated glands and muscular arterioles</label>
+    <label class="text">Other endometrial finding (continues “… show endometrium with …”)<input type="text" id="e_other"></label>
+  </section>
+
+  <section>
+    <!-- PATCH: MYOMETRIUM. Built in function myometrium().
+         Types of change are created from the CHANGES list in the script.
+         Features that belong to a leiomyoma go inside div id="leioSub".
+         Other myometrial findings go below it. -->
+    <h2>Uterus: myometrium</h2>
+    <div class="cap">Leiomyoma</div>
+    <div class="row">
+      <label class="opt"><input type="radio" name="m_leio" value="" checked>Not selected</label>
+      <label class="opt"><input type="radio" name="m_leio" value="single">A leiomyomatous nodule</label>
+      <label class="opt"><input type="radio" name="m_leio" value="multi">Multiple leiomyomatous nodules</label>
+    </div>
+    <div class="sub" id="leioSub">
+      <div class="cap">With areas of … change</div>
+      <div class="row" id="m_change"></div>
+      <label class="opt"><input type="checkbox" id="m_cell">Increased cellularity and mitosis</label>
+      <div class="sub" data-show="m_cell">
+        <label class="text count">Mitoses<input type="text" id="m_mit" inputmode="numeric" aria-label="Mitotic count">per<input type="text" id="m_per" aria-label="Per area, for example 10 HPF" placeholder="10 HPF"></label>
+        <label class="opt"><input type="checkbox" id="m_nec">Areas of coagulative necrosis seen</label>
+      </div>
+      <label class="opt"><input type="checkbox" id="m_biz">Bizarre nuclei</label>
+      <label class="opt"><input type="checkbox" id="m_epi">Epithelioid change</label>
+      <label class="text">Other nodule feature (continues “… nodules with …”)<input type="text" id="m_other"></label>
+    </div>
+    <label class="opt"><input type="checkbox" id="m_aden">Multiple adenomyomatous nodules</label>
+    <label class="opt"><input type="checkbox" id="m_musc">Condensed smooth muscle bundles</label>
+    <label class="text">Additional myometrial comment (full sentence)<input type="text" id="m_extra"></label>
+  </section>
+
+  <section>
+    <!-- PATCH: LATERALITY. Wording for Right/Left and One/The other comes from
+         function names(). Elements with data-lab or data-side are relabelled
+         automatically. -->
+    <h2>Laterality of ovaries and tubes</h2>
+    <div class="row">
+      <label class="opt"><input type="radio" name="lat" value="lr" checked>Right / Left</label>
+      <label class="opt"><input type="radio" name="lat" value="oo">One / The other (unoriented)</label>
+    </div>
+  </section>
+
+  <!-- PATCH: OVARIES. Both ovary sections are generated by the script (search
+       "PATCH: OVARY SECTIONS"). Edit once there and both sides change. -->
+  <div id="ovaries" style="display:contents"></div>
+
+  <section>
+    <!-- PATCH: TUBES. Built in function tubes().
+         A tube is reported only if its received box (ta_rec, tb_rec) is ticked.
+         Side values are a (right or one), b (left or the other), both.
+         A new tube condition needs: a checkbox t_NAME, a div t_NAME_sides with
+         radios named t_NAME_side, and an entry in CONDS and AUTO in the script. -->
+    <h2 class="heads">Fallopian tubes
+      <label class="rec"><input type="checkbox" id="ta_rec"><span data-side="a">Right</span></label>
+      <label class="rec"><input type="checkbox" id="tb_rec"><span data-side="b">Left</span></label>
+      <small>tick each tube received</small></h2>
+    <div id="tubeBody">
+    <label class="opt"><input type="radio" name="t_mode" value="normal" checked><span id="t_normal">Received tubes show normal histology</span></label>
+    <label class="opt"><input type="radio" name="t_mode" value="custom">Other description</label>
+    <div class="sub" data-show-radio="t_mode:custom">
+      <label class="text">Tube description (full sentences)<textarea id="t_custom" rows="2"></textarea></label>
+    </div>
+    <label class="opt"><input type="checkbox" id="t_hydro">Hydrosalpinx</label>
+    <div class="sub row" id="t_hydro_sides">
+      <label class="opt"><input type="radio" name="t_hydro_side" value="a" data-clearable><span data-side="a">Right</span></label>
+      <label class="opt"><input type="radio" name="t_hydro_side" value="b" data-clearable><span data-side="b">Left</span></label>
+      <label class="opt"><input type="radio" name="t_hydro_side" value="both" data-clearable>Both</label>
+    </div>
+    <label class="opt"><input type="checkbox" id="t_hemato">Hematosalpinx</label>
+    <div class="sub row" id="t_hemato_sides">
+      <label class="opt"><input type="radio" name="t_hemato_side" value="a" data-clearable><span data-side="a">Right</span></label>
+      <label class="opt"><input type="radio" name="t_hemato_side" value="b" data-clearable><span data-side="b">Left</span></label>
+      <label class="opt"><input type="radio" name="t_hemato_side" value="both" data-clearable>Both</label>
+    </div>
+    <label class="opt"><input type="checkbox" id="t_cyst">Paramesonephric duct cysts seen</label>
+    <div class="sub row" id="t_sides">
+      <label class="opt"><input type="radio" name="t_side" value="a" data-clearable><span data-side="a">Right</span></label>
+      <label class="opt"><input type="radio" name="t_side" value="b" data-clearable><span data-side="b">Left</span></label>
+      <label class="opt"><input type="radio" name="t_side" value="both" data-clearable>Both</label>
+    </div>
+    </div>
+  </section>
+
+  <section>
+    <!-- PATCH: IMPRESSION. To add a line: add a label and textarea here, then add
+         ["Report label","id"] to the imp list inside update(). To tie it to a
+         received box, add data-show="..._rec" here and an entry in gate.
+         Text typed between the textarea tags is its default after New case.
+         Leave the two tube defaults exactly as the NORMAL value in the script. -->
+    <h2>Impression</h2>
+    <label class="text">Type of specimen<input type="text" id="i_spec" placeholder="e.g. Total hysterectomy with bilateral salpingo-oophorectomy"></label>
+    <label class="text">Cervix<textarea id="i_cx" rows="2"></textarea></label>
+    <label class="text">Uterus<textarea id="i_ut" rows="2"></textarea></label>
+    <label class="text" data-show="oa_rec"><span data-lab="ova">Right ovary</span><textarea id="i_ova" rows="2"></textarea></label>
+    <label class="text" data-show="ob_rec"><span data-lab="ovb">Left ovary</span><textarea id="i_ovb" rows="2"></textarea></label>
+    <label class="text" data-show="ta_rec"><span data-lab="tua">Right fallopian tube</span><textarea id="i_tua" rows="2">Shows normal histology.</textarea></label>
+    <label class="text" data-show="tb_rec"><span data-lab="tub">Left fallopian tube</span><textarea id="i_tub" rows="2">Shows normal histology.</textarea></label>
+    <label class="text">Remarks<textarea id="remarks" rows="3"></textarea></label>
+  </section>
+</form>
+
+<!-- PATCH: OUTPUT PANEL. The script uses the ids split, preview, warn, copyMicro,
+     copyAll, reset and status. Rename them only if you change the script too. -->
+<div class="out">
+  <h2>Microscopy draft</h2>
+  <label class="opt"><input type="checkbox" id="split">Separate paragraph for each organ</label>
+  <div id="preview" aria-live="polite"></div>
+  <ul id="warn"></ul>
+  <div class="btns">
+    <button type="button" id="copyMicro">Copy microscopy</button>
+    <button type="button" class="alt" id="copyAll">Copy with impression and remarks</button>
+    <button type="button" class="alt" id="reset">New case</button>
+  </div>
+  <div id="status" role="status"></div>
+</div>
+</main>
+
+<script>
+(function(){
+"use strict";
+/* PATCH: SCRIPT MAP
+   1 option lists   2 ovary sections   3 helpers     4 names (laterality)
+   5 cervix         6 endometrium      7 myometrium  8 ovary
+   9 tubes         10 update (assembles everything)  11 buttons and events   */
+var $=function(id){return document.getElementById(id)};
+var form=$("f");
+/* PATCH: OPTION LISTS. Add or remove a word and its checkbox appears and prints
+   automatically. Use lower case. Keep "mucinous" FIRST in LININGS: it is used
+   as a prefix ("mucinous columnar epithelium"). */
+var CHANGES=["hyaline","hydropic","apoplectic","lipomatous","myxoid"];
+var LININGS=["mucinous","columnar","cuboidal","flattened","eroded"];
+
+/* PATCH: OVARY SECTIONS. p is "oa_" or "ob_". To add an "Also seen" structure:
+   add box(p+"xx","Label") below, then in ovary() add
+   if(on(p+"xx"))also.push("a new structure");   */
+function box(id,label){return '<label class="opt"><input type="checkbox" id="'+id+'">'+label+'</label>'}
+$("m_change").innerHTML=CHANGES.map(function(c){return box("m_ch_"+c,c)}).join("");
+$("ovaries").innerHTML=["a","b"].map(function(k){
+  var p="o"+k+"_";
+  return '<section><h2><label class="rec"><input type="checkbox" id="'+p+'rec"><span data-lab="ov'+k+'"></span></label> <small>tick if received</small></h2><div data-show="'+p+'rec">'+
+    box(p+"cyst","Cyst lined by … epithelium and oedematous stroma")+
+    '<div class="sub" data-show="'+p+'cyst"><div class="cap">Lining epithelium</div><div class="row">'+
+    LININGS.map(function(l){return box(p+"l_"+l,l)}).join("")+'</div>'+
+    box(p+"hemo","Hemosiderin laden macrophages seen")+
+    '<label class="text">Further cyst description (full sentences)<textarea id="'+p+'desc" rows="2"></textarea></label></div>'+
+    '<div class="cap">Also seen</div>'+
+    box(p+"fc","Follicular cyst")+box(p+"cf","Cystic follicles")+box(p+"cl","Corpus luteum")+box(p+"ca","Corpora albicantia")+
+    '<label class="text">Other structure (added to “Also seen …”)<input type="text" id="'+p+'also"></label>'+
+    '<label class="text">Additional comment (full sentences)<textarea id="'+p+'extra" rows="2"></textarea></label></div></section>';
+}).join("");
+
+/* PATCH: HELPERS
+   on(id)      is the checkbox ticked?
+   val(id)     trimmed text of a box
+   radio(name) value of the chosen radio, or "" if none
+   noStop(s)   removes trailing punctuation from typed phrases
+   sentence(s) capital first letter and final full stop
+   join(list)  "a, b and c"; uses semicolons if an item contains a comma      */
+function on(id){return $(id).checked}
+function val(id){return $(id).value.trim()}
+function radio(n){var r=form.querySelector('input[name="'+n+'"]:checked');return r?r.value:""}
+function noStop(s){return s.replace(/[\s.;,]+$/,"")}
+function sentence(s){s=s.trim().replace(/\s*\n\s*/g," ");if(!s)return "";s=s.charAt(0).toUpperCase()+s.slice(1);return /[.!?]$/.test(s)?s:s+"."}
+function join(a){
+  if(a.length<2)return a[0]||"";
+  var complex=a.some(function(x){return x.indexOf(",")>-1});
+  if(complex&&a.length===2)return a[0]+", and "+a[1];
+  if(complex)return a.slice(0,-1).join("; ")+"; and "+a[a.length-1];
+  return a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+}
+/* PATCH: LATERALITY WORDING. First object is Right/Left, second is unoriented.
+   a and b are used inside sentences; the others are headings and labels. */
+function names(){
+  return radio("lat")==="lr"
+    ?{ova:"Right ovary",ovb:"Left ovary",tua:"Right fallopian tube",tub:"Left fallopian tube",a:"right",b:"left",A:"Right",B:"Left"}
+    :{ova:"One ovary",ovb:"The other ovary",tua:"One fallopian tube",tub:"The other fallopian tube",a:"one",b:"the other",A:"One",B:"The other"};
+}
+
+/* PATCH: ORGAN FUNCTIONS. Each returns that organ's text, or "" to print nothing.
+   w is the warnings list: w.push("message") shows a warning under the draft.
+   The order of the if lines is the order of findings in the sentence.
+   Write findings in lower case with no full stop. */
+function cervix(w){
+  var a=[];
+  if(on("c_meta"))a.push("squamous metaplasia of endocervix");
+  if(on("c_lymph"))a.push("dense lymphocytic infiltration of stroma");
+  if(on("c_koil")){
+    var x=radio("c_ext"),s="focal hyperplasia of ectocervix with koilocytic atypia";
+    if(x==="one")s+=", involving the lower one third of thickness";
+    else if(x==="two")s+=", involving the lower two thirds of thickness";
+    else if(x==="full")s+=", involving the full thickness";
+    else w.push("Cervix: extent of koilocytic atypia not chosen.");
+    a.push(s);
+  }
+  if(on("c_ker"))a.push("keratinisation");
+  if(val("c_other"))a.push(noStop(val("c_other")));
+  if(!a.length){w.push("No cervix findings selected.");return ""}
+  return sentence("Sections from the cervix show "+join(a));
+}
+
+/* PATCH: ENDOMETRIUM wording. Add a radio value as: if(ph==="xyz")a.push("..."); */
+function endometrium(w){
+  var a=[];
+  var ph=radio("e_phase");
+  if(ph==="atr")a.push("atrophic glands having occasional cystic dilatation");
+  if(ph==="bas")a.push("basal endometrial epithelium and glands");
+  if(ph==="pro"){var p=radio("e_prophase");a.push((p?p+" ":"")+"proliferative glands and stroma")}
+  if(ph==="sec"){var q=radio("e_secphase");a.push((q?q+" ":"")+"secretory change")}
+  if(val("e_other"))a.push(noStop(val("e_other")));
+  /* polyp goes last because its description contains commas */
+  if(on("e_pol"))a.push("a polyp lined by basal endometrium, around a core of cellular stroma, irregularly dilated glands and muscular arterioles");
+  if(!a.length){w.push("No endometrial findings selected.");return ""}
+  return sentence("Sections from uterus show endometrium with "+join(a));
+}
+
+/* PATCH: MYOMETRIUM wording. List "other" holds findings outside the leiomyoma.
+   List "f" holds leiomyoma features (printed after "with"). Add new features
+   to f above the m_other line. Necrosis prints only if cellularity is ticked. */
+function myometrium(w){
+  var out=[],leio=radio("m_leio"),other=[];
+  if(on("m_aden"))other.push("multiple adenomyomatous nodules");
+  if(on("m_musc"))other.push("condensed smooth muscle bundles");
+  if(leio){
+    var s="Myometrium shows "+(leio==="single"?"a leiomyomatous nodule":"multiple leiomyomatous nodules"),f=[];
+    var ch=CHANGES.filter(function(c){return on("m_ch_"+c)});
+    if(ch.length)f.push("areas of "+join(ch)+" change");
+    if(on("m_cell")){
+      var n=val("m_mit"),d=val("m_per");
+      if(!n||!d)w.push("Myometrium: mitotic count is incomplete.");
+      f.push("increased cellularity and mitosis ("+(n||"___")+"/"+(d||"___")+")");
+    }
+    if(on("m_biz"))f.push("bizarre nuclei");
+    if(on("m_epi"))f.push("epithelioid change");
+    if(val("m_other"))f.push(noStop(val("m_other")).replace(/^with\s+/i,""));
+    if(f.length)s+=" with "+(f.length>2?f.slice(0,-1).join(", ")+", and "+f[f.length-1]:f.join(f.join("").indexOf(" and ")>-1?", and ":" and "));
+    out.push(sentence(s));
+    if(on("m_cell")&&on("m_nec"))out.push("Areas of coagulative necrosis are seen.");
+    if(other.length)out.push(sentence("Myometrium also shows "+join(other)));
+  }else if(other.length)out.push(sentence("Myometrium shows "+join(other)));
+  if(val("m_extra"))out.push(sentence(val("m_extra")));
+  if(!out.length)w.push("No myometrial findings selected.");
+  return out.join(" ");
+}
+
+/* PATCH: OVARY wording. k is "a" or "b". Returns nothing unless the received box
+   is ticked. Set plural=true for a plural structure so it reads "Also seen are". */
+function ovary(k,w){
+  var p="o"+k+"_",n=names(),out=[],also=[],plural=false;
+  if(!on(p+"rec"))return "";
+  var lead="Section from "+(n[k]==="the other"?"the other":n[k])+" ovary shows ";
+  if(on(p+"fc"))also.push("a follicular cyst");
+  if(on(p+"cf")){also.push("cystic follicles");plural=true}
+  if(on(p+"cl"))also.push("a corpus luteum");
+  if(on(p+"ca")){also.push("corpora albicantia");plural=true}
+  if(val(p+"also"))also.push(noStop(val(p+"also")));
+  if(on(p+"cyst")){
+    var l=LININGS.filter(function(x){return on(p+"l_"+x)});
+    var muc=l[0]==="mucinous"&&l.length>1;
+    var lining=muc?"mucinous "+join(l.slice(1)):join(l);
+    if(!l.length){lining="___";w.push(n[k+""==="a"?"ova":"ovb"]+": cyst lining not chosen.")}
+    out.push(lead+"a cyst lined by "+lining+" epithelium and oedematous stroma.");
+    if(on(p+"hemo"))out.push("Hemosiderin laden macrophages are seen.");
+    if(val(p+"desc"))out.push(sentence(val(p+"desc")));
+    if(also.length)out.push("Also seen "+(also.length>1||plural?"are ":"is ")+join(also)+".");
+  }else if(also.length)out.push(sentence(lead+join(also)));
+  if(val(p+"extra")){
+    if(!out.length)out.push("Section from "+n[k]+" ovary:");
+    out.push(sentence(val(p+"extra")));
+  }
+  if(!out.length)w.push("No findings selected for "+(n[k==="a"?"ova":"ovb"]).toLowerCase()+".");
+  return out.join(" ");
+}
+
+/* PATCH: TUBES. received() lists the ticked tubes, e.g. ["a","b"]. */
+function received(){return ["a","b"].filter(function(k){return on("t"+k+"_rec")})}
+function tubeName(k){var n=names()[k];return n==="the other"?"the other tube":n+" tube"}
+/* PATCH: TUBE CONDITIONS. CONDS pairs [id part, printed word].
+   AUTO lists every impression text the script is allowed to overwrite. For a new
+   condition add its own line ("Pyosalpinx.") AND each combination, with the
+   words in CONDS order. Also reword the "both marked on the same side" warning
+   in tubes(), which names only the two present conditions. NORMAL must match
+   the default text of i_tua and i_tub in the HTML exactly. */
+var CONDS=[["hydro","hydrosalpinx"],["hemato","hematosalpinx"]];
+var NORMAL="Shows normal histology.";
+var AUTO=[NORMAL,"Hydrosalpinx.","Hematosalpinx.","Hydrosalpinx and hematosalpinx.","___"];
+function sideOf(name){var r=received();return r.length===1?r[0]:radio(name)}
+function affected(){
+  var r=received(),by={a:[],b:[]},unknown=false;
+  CONDS.forEach(function(c){
+    if(!r.length||!on("t_"+c[0]))return;
+    var s=sideOf("t_"+c[0]+"_side");
+    if(!s){unknown=true;return}
+    r.forEach(function(k){if(s==="both"||s===k)by[k].push(c[1])});
+  });
+  return {by:by,unknown:unknown};
+}
+function normalTubes(){
+  var x=affected();
+  return x.unknown?[]:received().filter(function(k){return !x.by[k].length});
+}
+/* keeps untouched impression lines in step with the ticked tube findings; typed text is left alone */
+function syncTubeImpression(){
+  var x=affected();
+  ["a","b"].forEach(function(k){
+    var f=$("i_tu"+k);
+    if(AUTO.indexOf(f.value.trim())<0)return;
+    var v=NORMAL;
+    if(on("t"+k+"_rec")){
+      if(x.unknown)v="___";
+      else if(x.by[k].length)v=sentence(join(x.by[k]));
+    }
+    if(f.value!==v)f.value=v;
+  });
+}
+function normalLine(r){
+  if(r.length===2)return "Sections from bilateral tubes show normal histology.";
+  return "Sections from "+tubeName(r[0])+" show normal histology.";
+}
+function tubes(w){
+  var out=[],r=received();
+  if(!r.length)return "";
+  var x=affected(),normal=normalTubes();
+  CONDS.forEach(function(c){
+    if(!on("t_"+c[0]))return;
+    var s=sideOf("t_"+c[0]+"_side");
+    if(s==="both")out.push("Sections from bilateral tubes show "+c[1]+".");
+    else if(s)out.push("Sections from "+tubeName(s)+" show "+c[1]+".");
+    else{out.push("Sections from ___ tube show "+c[1]+".");w.push("Tubes: side of "+c[1]+" not chosen.")}
+  });
+  if(r.some(function(k){return x.by[k].length>1}))w.push("Tubes: hydrosalpinx and hematosalpinx are both marked on the same side. Please confirm.");
+  if(r.some(function(k){return x.by[k].length&&val("i_tu"+k)===NORMAL}))w.push("Tubes: an affected tube still reads normal histology in the impression.");
+  if(radio("t_mode")==="normal"){if(normal.length)out.push(normalLine(normal))}
+  else{
+    if(val("t_custom"))out.push(sentence(val("t_custom")));
+    else w.push("Tubes: description is empty.");
+    if(r.some(function(k){return val("i_tu"+k)===NORMAL}))
+      w.push("Tubes: check the impression, which still reads normal histology.");
+  }
+  if(on("t_cyst")){
+    var side=r.length===1?r[0]:radio("t_side"),where;
+    if(side==="both")where="both tubes";
+    else if(side){var t=tubeName(side);where=(/^(one|the other) /.test(t)?"":"the ")+t}
+    else{where="___ tube";w.push("Tubes: side of paramesonephric duct cysts not chosen.")}
+    out.push("Paramesonephric duct cysts are seen in "+where+".");
+  }
+  return out.join(" ");
+}
+
+/* PATCH: ASSEMBLY. update() refreshes labels, shows or hides sections, then
+   builds "micro" (microscopy) and "full" (microscopy, impression, remarks).
+   Organ order in the draft is set by the "parts" line. A new organ function
+   must be added there. Line breaks are single "\n" so no blank lines appear. */
+var micro="",full="";
+function update(){
+  var n=names(),w=[];
+  document.querySelectorAll("[data-lab]").forEach(function(e){e.textContent=n[e.dataset.lab]});
+  document.querySelectorAll("[data-side]").forEach(function(e){e.textContent=n[e.dataset.side==="a"?"A":"B"]});
+  document.querySelectorAll("[data-show]").forEach(function(e){e.hidden=!on(e.dataset.show)});
+  document.querySelectorAll("[data-show-radio]").forEach(function(e){var p=e.dataset.showRadio.split(":");e.hidden=radio(p[0])!==p[1]});
+  $("leioSub").hidden=!radio("m_leio");
+  var r=received();
+  $("tubeBody").hidden=!r.length;
+  $("t_sides").hidden=!(on("t_cyst")&&r.length===2);
+  var nt=normalTubes();
+  $("t_normal").textContent=nt.length?normalLine(nt).replace(/\.$/,""):"No tube reported as normal";
+  CONDS.forEach(function(c){$("t_"+c[0]+"_sides").hidden=!(on("t_"+c[0])&&r.length===2)});
+  syncTubeImpression();
+  var missing=[["oa_rec","ova"],["ob_rec","ovb"],["ta_rec","tua"],["tb_rec","tub"]]
+    .filter(function(m){return !on(m[0])}).map(function(m){return n[m[1]].toLowerCase()});
+  if(missing.length)w.push("Not marked as received, so not reported: "+missing.join(", ")+".");
+
+  var uterus=[endometrium(w),myometrium(w)];
+  var parts=[cervix(w)].concat([uterus.filter(Boolean).join(" ")],[ovary("a",w),ovary("b",w),tubes(w)]);
+  micro=parts.filter(Boolean).join($("split").checked?"\n":" ");
+  $("preview").textContent=micro;
+
+  var imp=[["Cervix","i_cx"],["Uterus","i_ut"],[n.ova,"i_ova"],[n.ovb,"i_ovb"],[n.tua,"i_tua"],[n.tub,"i_tub"]];
+  var lines=[];
+  if(val("i_spec"))lines.push(val("i_spec"));
+  else w.push("Impression: type of specimen is blank.");
+  var gate={i_ova:"oa_rec",i_ovb:"ob_rec",i_tua:"ta_rec",i_tub:"tb_rec"};
+  imp.forEach(function(r){
+    if(gate[r[1]]&&!on(gate[r[1]]))return;
+    var v=val(r[1]).replace(/\n\s*\n/g,"\n");
+    if(v)lines.push("• "+r[0]+": "+v);
+    else w.push("Impression: "+r[0].toLowerCase()+" is blank.");
+  });
+  full="Microscopy:\n"+micro+(lines.length?"\nImpression:\n"+lines.join("\n"):"")+(val("remarks")?"\nRemarks:\n"+val("remarks").replace(/\n\s*\n/g,"\n"):"");
+  $("warn").innerHTML="";
+  w.forEach(function(t){var li=document.createElement("li");li.textContent=t;$("warn").appendChild(li)});
+}
+
+/* PATCH: EVENTS AND BUTTONS. Normally no change is needed below this line. */
+/* clicking a selected sub-option a second time clears it */
+var wasChecked=false;
+form.addEventListener("pointerdown",function(e){
+  var l=e.target.closest("label"),i=l&&l.querySelector("input[data-clearable]");
+  wasChecked=!!(i&&i.checked);
+});
+form.addEventListener("click",function(e){
+  var t=e.target;
+  if(t.matches&&t.matches("input[data-clearable]")&&wasChecked){t.checked=false;wasChecked=false;update()}
+});
+form.addEventListener("submit",function(e){e.preventDefault()});
+form.addEventListener("input",update);
+form.addEventListener("change",update);
+$("split").addEventListener("change",update);
+
+function status(t){$("status").textContent=t}
+function fallback(text){
+  var t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();
+  var ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  t.remove();
+  if(ok)status("Copied.");
+  else{
+    $("preview").textContent=text;
+    var r=document.createRange();r.selectNodeContents($("preview"));
+    var s=getSelection();s.removeAllRanges();s.addRange(r);
+    status("Automatic copy was blocked. The text is selected: press Ctrl+C or Cmd+C.");
+  }
+}
+function copy(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(text).then(function(){status("Copied.")},function(){fallback(text)});
+  else fallback(text);
+}
+$("copyMicro").addEventListener("click",function(){copy(micro)});
+$("copyAll").addEventListener("click",function(){copy(full)});
+var armed=null;
+$("reset").addEventListener("click",function(){
+  var b=this;
+  if(!armed){b.textContent="Click again to clear";armed=setTimeout(function(){armed=null;b.textContent="New case"},3000);return}
+  clearTimeout(armed);armed=null;b.textContent="New case";
+  form.reset();status("Form cleared.");update();window.scrollTo(0,0);
+});
+form.addEventListener("input",function(){status("")});
+update();
+})();
+</script>
+</body>
+</html>
