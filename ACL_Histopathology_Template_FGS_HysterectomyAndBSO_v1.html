@@ -4,7 +4,8 @@
 PATCH GUIDE  (search this file for "PATCH:" to jump between notes)
 Script  : ACL_Histopathology_Template_FGS_HysterectomyAndBSO_v1
 Lab     : ACL Histopathology Lab
-Purpose : Tick findings, get a microscopy draft plus impression and remarks.
+Purpose : Tick findings, get gross and microscopy drafts plus impression and
+          remarks.
 
 FILE MAP (top to bottom)
   1. style       colours and layout
@@ -26,6 +27,7 @@ ID PREFIXES
   oa_ ovary A (right or one)        ob_ ovary B (left or the other)
   t_ tubes       ta_ , tb_ tube received boxes
   i_ impression
+  g_ gross (uterus)                 ga_ , gb_ gross tube and ovary per side
 
 SAFE PATCHING ROUTINE
   1. Copy this file. Name it with the next version, e.g. ..._v2.html
@@ -47,7 +49,10 @@ TEST CHECKLIST (compare the draft with how you would dictate it)
   [ ] Uterus and cervix only (no ovary or tube boxes ticked)
   [ ] Both ovaries and tubes; one side only; unoriented (One / The other)
   [ ] Hydrosalpinx / hematosalpinx on each side, and the impression lines
-  [ ] Both copy buttons, with and without separate paragraphs (no blank lines)
+  [ ] All three copy buttons, with and without separate paragraphs (no blank lines)
+  [ ] Cross-check warnings appear and clear for each tube and ovary finding
+  [ ] Gross: each option, missing measurements, received boxes and laterality
+      staying in step between gross and microscopy
   [ ] New case clears everything
 
 RULES TO KEEP
@@ -56,6 +61,9 @@ RULES TO KEEP
   - The file is self-contained: no external libraries, no saved patient data.
 
 CHANGE LOG (add new entries at the top)
+  v1  29 Nov 2026  Typed myometrium/fibroid text, more tube surface findings,
+                   gross against microscopy and impression checks
+  v1  29 Nov 2026  Gross description section and draft added
   v1  27 Nov 2026  Hydrosalpinx and hematosalpinx; patch notes added
   v1  26 Nov 2026  First version: received boxes, specimen type, single-choice
                    endometrial pattern, no blank lines in copied text
@@ -65,7 +73,7 @@ CHANGE LOG (add new entries at the top)
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ACL Histopathology Lab – Hysterectomy and BSO Microscopy</title>
+<title>ACL Histopathology Lab – Hysterectomy and BSO</title>
 <style>
 /* PATCH: COLOURS. The first :root line is light mode, the second is dark mode.
    --hx headings and buttons, --eo accent line and warnings, --ink text,
@@ -107,6 +115,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .rec input{margin:0;width:18px;height:18px}
 h2.heads{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
 h2 small{font-weight:400;color:var(--mute);font-size:.8rem}
+.band{margin:6px 0 -4px;padding-bottom:4px;border-bottom:3px solid var(--eo);font-size:1.2rem}
+.dims input,.count input{display:inline-block;width:78px;margin:3px 4px 0}
+.out h3{margin:12px 0 6px;font-size:.9rem;color:var(--hx)}
+@media (min-width:861px){.out .btns{position:sticky;bottom:-14px;background:var(--card);padding:10px 0}}
+#grossPreview{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;min-height:80px;font-family:Georgia,"Times New Roman",serif;font-size:1rem;user-select:text}
+.xcheck{margin:6px 6px 0;padding:6px 10px;border:1px solid var(--eo);border-radius:6px;color:var(--eo);font-size:.85rem;white-space:pre-line}
 #status{font-size:.85rem;color:var(--mute);margin-top:6px;min-height:1.3em}
 </style>
 </head>
@@ -132,6 +146,87 @@ h2 small{font-weight:400;color:var(--mute);font-size:.8rem}
      parent first before printing them.
      Add class "row" to the div to place options side by side. -->
 <form id="f" autocomplete="off">
+  <!-- PATCH: GROSS. Everything with a g_ id belongs to the gross description and
+       is printed by grossSpecimen(), grossUterus() and grossSide().
+       Measurement boxes are numbered (g_ut1, g_ut2, g_ut3) and read by size().
+       data-show-radio accepts several values: name:value1|value2.
+       Controls with data-mirror or data-mirror-radio are copies of the received
+       boxes and laterality switch used by the microscopy. They stay in step. -->
+  <h2 class="band">Gross description</h2>
+
+  <section>
+    <h2>Gross: specimen</h2>
+    <label class="text">Container label<input type="text" id="g_label"></label>
+    <div class="cap">Uterus</div>
+    <div class="row">
+      <label class="opt"><input type="radio" name="g_size" value="atrophied" data-clearable>Atrophied</label>
+      <label class="opt"><input type="radio" name="g_size" value="nodularly enlarged" data-clearable>Nodularly enlarged</label>
+    </div>
+    <div class="cap">Cervix</div>
+    <div class="row">
+      <label class="opt"><input type="radio" name="g_cxatt" value="attached" data-clearable>Attached</label>
+      <label class="opt"><input type="radio" name="g_cxatt" value="separate" data-clearable>Separate</label>
+    </div>
+    <label class="text">Further details (continues “Received … cervix, …”)<input type="text" id="g_recv"></label>
+  </section>
+
+  <section>
+    <h2>Gross: uterus</h2>
+    <label class="text count">Weight<input type="text" id="g_wt" inputmode="decimal" aria-label="Weight in grams">gms</label>
+    <div class="text dims">Measurements<br><input type="text" id="g_ut1" inputmode="decimal" aria-label="Measurements, dimension 1"> x <input type="text" id="g_ut2" inputmode="decimal" aria-label="Measurements, dimension 2"> x <input type="text" id="g_ut3" inputmode="decimal" aria-label="Measurements, dimension 3"> cm</div>
+    <label class="text count">Cervix length<input type="text" id="g_cxlen" inputmode="decimal" aria-label="Cervix length in cm">cm</label>
+    <div class="cap">Surface of uterus</div>
+      <label class="opt"><input type="radio" name="g_surf" value="smooth" data-clearable>Smooth</label>
+      <label class="opt"><input type="radio" name="g_surf" value="nodular" data-clearable>Irregularly nodular</label>
+      <label class="opt"><input type="radio" name="g_surf" value="fibroid" data-clearable>Shows a subserous fibroid, cut section whitish whorled</label>
+    <div class="sub" data-show-radio="g_surf:fibroid"><div class="text dims">Subserous fibroid<br><input type="text" id="g_ss1" inputmode="decimal" aria-label="Subserous fibroid, dimension 1"> x <input type="text" id="g_ss2" inputmode="decimal" aria-label="Subserous fibroid, dimension 2"> x <input type="text" id="g_ss3" inputmode="decimal" aria-label="Subserous fibroid, dimension 3"> cm</div>
+      <label class="text">Subserous fibroid cut section, further description (full sentences)<textarea id="g_sstext" rows="2"></textarea></label>
+    </div>
+    <div class="cap">Cutting open uterus</div>
+    <div class="row">
+      <label class="opt"><input type="radio" name="g_cut" value="antero-posteriorly" data-clearable>Antero-posteriorly</label>
+      <label class="opt"><input type="radio" name="g_cut" value="coronally" data-clearable>Coronally</label>
+    </div>
+    <div class="cap">Endometrium</div>
+    <label class="opt"><input type="checkbox" id="g_cav">Endometrial cavity identified</label>
+    <label class="opt"><input type="checkbox" id="g_polyp">Shows a polyp</label>
+    <div class="sub" data-show="g_polyp"><div class="text dims">Polyp<br><input type="text" id="g_pp1" inputmode="decimal" aria-label="Polyp, dimension 1"> x <input type="text" id="g_pp2" inputmode="decimal" aria-label="Polyp, dimension 2"> x <input type="text" id="g_pp3" inputmode="decimal" aria-label="Polyp, dimension 3"> cm</div></div>
+    <label class="text count">Endometrial thickness<input type="text" id="g_et" inputmode="decimal" aria-label="Endometrial thickness in mm">mm</label>
+    <div class="cap">Myometrium</div>
+      <label class="opt"><input type="radio" name="g_myo" value="unremarkable" data-clearable>Myometrium unremarkable</label>
+      <label class="opt"><input type="radio" name="g_myo" value="shows" data-clearable>Myometrium shows</label>
+      <label class="opt"><input type="radio" name="g_myo" value="pushed" data-clearable>Endometrial cavity is pushed to one side by</label>
+    <div class="sub" data-show-radio="g_myo:shows|pushed">
+      <label class="opt"><input type="radio" name="g_imf" value="large" data-clearable>A large IMF</label>
+      <label class="opt"><input type="radio" name="g_imf" value="multiple" data-clearable>Multiple IMF, largest</label>
+      <div class="text dims">IMF measuring<br><input type="text" id="g_im1" inputmode="decimal" aria-label="IMF measuring, dimension 1"> x <input type="text" id="g_im2" inputmode="decimal" aria-label="IMF measuring, dimension 2"> x <input type="text" id="g_im3" inputmode="decimal" aria-label="IMF measuring, dimension 3"> cm</div>
+    <label class="opt"><input type="checkbox" id="g_whorl">Cut section of which is whitish whorled</label>
+      <div class="cap">Serial sections</div>
+      <label class="opt"><input type="radio" name="g_serial" value="similar" data-clearable>Similar</label>
+      <label class="opt"><input type="radio" name="g_serial" value="cystic" data-clearable>Cystic degeneration</label>
+      <label class="opt"><input type="radio" name="g_serial" value="trab" data-clearable>Shows a trabeculated area</label>
+      <div class="sub" data-show-radio="g_serial:trab"><div class="text dims">Trabeculated area<br><input type="text" id="g_tr1" inputmode="decimal" aria-label="Trabeculated area, dimension 1"> x <input type="text" id="g_tr2" inputmode="decimal" aria-label="Trabeculated area, dimension 2"> cm</div></div>
+    </div>
+    <label class="text">Myometrium or fibroid cut section, typed description (full sentences)<textarea id="g_myotext" rows="3" placeholder="e.g. findings of adenomyosis"></textarea></label>
+    <div class="cap">Cut section of cervix</div>
+    <label class="opt"><input type="checkbox" id="g_cx_un">Unremarkable</label>
+    <label class="opt"><input type="checkbox" id="g_cx_nab">Tiny nabothian cysts</label>
+    <label class="opt"><input type="checkbox" id="g_cx_lip">Lips hypertrophied</label>
+    <label class="text">Additional uterus and cervix findings (full sentences)<textarea id="g_utextra" rows="2"></textarea></label>
+  </section>
+
+  <section>
+    <h2>Gross: laterality of ovaries and tubes</h2>
+    <div class="row">
+      <label class="opt"><input type="radio" name="lat_g" value="lr" data-mirror-radio="lat" checked>Right / Left</label>
+      <label class="opt"><input type="radio" name="lat_g" value="oo" data-mirror-radio="lat">One / The other (unoriented)</label>
+    </div>
+  </section>
+
+  <div id="grossAdnexa" style="display:contents"></div>
+
+  <h2 class="band">Microscopy</h2>
+
   <section>
     <!-- PATCH: CERVIX. Sentences are built in function cervix().
          To add a finding: add a checkbox here (before "Other"), then one
@@ -252,7 +347,9 @@ h2 small{font-weight:400;color:var(--mute);font-size:.8rem}
       <label class="opt"><input type="radio" name="t_side" value="b" data-clearable><span data-side="b">Left</span></label>
       <label class="opt"><input type="radio" name="t_side" value="both" data-clearable>Both</label>
     </div>
+    <label class="text">Additional tube comment (full sentences)<textarea id="t_extra" rows="2"></textarea></label>
     </div>
+    <div class="xcheck" id="x_tubes" hidden></div>
   </section>
 
   <section>
@@ -266,23 +363,31 @@ h2 small{font-weight:400;color:var(--mute);font-size:.8rem}
     <label class="text">Cervix<textarea id="i_cx" rows="2"></textarea></label>
     <label class="text">Uterus<textarea id="i_ut" rows="2"></textarea></label>
     <label class="text" data-show="oa_rec"><span data-lab="ova">Right ovary</span><textarea id="i_ova" rows="2"></textarea></label>
+    <div class="xcheck" id="x_i_ova" hidden></div>
     <label class="text" data-show="ob_rec"><span data-lab="ovb">Left ovary</span><textarea id="i_ovb" rows="2"></textarea></label>
+    <div class="xcheck" id="x_i_ovb" hidden></div>
     <label class="text" data-show="ta_rec"><span data-lab="tua">Right fallopian tube</span><textarea id="i_tua" rows="2">Shows normal histology.</textarea></label>
+    <div class="xcheck" id="x_i_tua" hidden></div>
     <label class="text" data-show="tb_rec"><span data-lab="tub">Left fallopian tube</span><textarea id="i_tub" rows="2">Shows normal histology.</textarea></label>
+    <div class="xcheck" id="x_i_tub" hidden></div>
     <label class="text">Remarks<textarea id="remarks" rows="3"></textarea></label>
   </section>
 </form>
 
-<!-- PATCH: OUTPUT PANEL. The script uses the ids split, preview, warn, copyMicro,
-     copyAll, reset and status. Rename them only if you change the script too. -->
+<!-- PATCH: OUTPUT PANEL. The script uses the ids split, preview, grossPreview, warn, copyGross,
+     copyMicro, copyAll, reset and status. Rename them only if you change the script too. -->
 <div class="out">
-  <h2>Microscopy draft</h2>
+  <h2>Report draft</h2>
+  <h3>Gross description</h3>
+  <div id="grossPreview" aria-live="polite"></div>
+  <h3>Microscopy</h3>
   <label class="opt"><input type="checkbox" id="split">Separate paragraph for each organ</label>
   <div id="preview" aria-live="polite"></div>
   <ul id="warn"></ul>
   <div class="btns">
-    <button type="button" id="copyMicro">Copy microscopy</button>
-    <button type="button" class="alt" id="copyAll">Copy with impression and remarks</button>
+    <button type="button" id="copyAll">Copy full report</button>
+    <button type="button" class="alt" id="copyGross">Copy gross</button>
+    <button type="button" class="alt" id="copyMicro">Copy microscopy</button>
     <button type="button" class="alt" id="reset">New case</button>
   </div>
   <div id="status" role="status"></div>
@@ -292,7 +397,7 @@ h2 small{font-weight:400;color:var(--mute);font-size:.8rem}
 <script>
 (function(){
 "use strict";
-/* PATCH: SCRIPT MAP
+/* PATCH: SCRIPT MAP  (gross: grossSpecimen, grossUterus, grossSide sit before update)
    1 option lists   2 ovary sections   3 helpers     4 names (laterality)
    5 cervix         6 endometrium      7 myometrium  8 ovary
    9 tubes         10 update (assembles everything)  11 buttons and events   */
@@ -320,7 +425,7 @@ $("ovaries").innerHTML=["a","b"].map(function(k){
     '<div class="cap">Also seen</div>'+
     box(p+"fc","Follicular cyst")+box(p+"cf","Cystic follicles")+box(p+"cl","Corpus luteum")+box(p+"ca","Corpora albicantia")+
     '<label class="text">Other structure (added to “Also seen …”)<input type="text" id="'+p+'also"></label>'+
-    '<label class="text">Additional comment (full sentences)<textarea id="'+p+'extra" rows="2"></textarea></label></div></section>';
+    '<label class="text">Additional comment (full sentences)<textarea id="'+p+'extra" rows="2"></textarea></label></div><div class="xcheck" id="x_ov'+k+'" hidden></div></section>';
 }).join("");
 
 /* PATCH: HELPERS
@@ -330,6 +435,37 @@ $("ovaries").innerHTML=["a","b"].map(function(k){
    noStop(s)   removes trailing punctuation from typed phrases
    sentence(s) capital first letter and final full stop
    join(list)  "a, b and c"; uses semicolons if an item contains a comma      */
+/* PATCH: TUBE SURFACE OPTIONS. [id part, screen label]. The printed wording is in
+   grossSide(). To have a new one cross-checked, add it to XCHECK too. */
+var TUBE_SURFACE=[["un","Unremarkable"],["cysts","Tiny paratubal cysts which let out watery fluid"],
+  ["wal","Walthard cell nests"],["ster","Evidence of sterilisation"],["fim","Fimbria present"],
+  ["hydro","Hydrosalpinx (distended surface, lumen filled with straw coloured fluid)"],
+  ["hemato","Hematosalpinx (distended surface, lumen filled with blood)"]];
+/* PATCH: GROSS ADNEXA. One block per side, generated here. p is "ga_" or "gb_". */
+$("grossAdnexa").innerHTML=["a","b"].map(function(k){
+  var p="g"+k+"_";
+  function r(name,v,t){return '<label class="opt"><input type="radio" name="'+p+name+'" value="'+v+'" data-clearable>'+t+'</label>'}
+  function d(id,label){return '<div class="text dims">'+label+'<br>'+[1,2,3].map(function(j){return '<input type="text" id="'+p+id+j+'" inputmode="decimal" aria-label="'+label+', dimension '+j+'">'}).join(" x ")+' cm</div>'}
+  function rec(id,t){return '<label class="rec"><input type="checkbox" data-mirror="'+id+'">'+t+'</label>'}
+  return '<section><h2 class="heads">Gross: <span data-adn="'+k+'"></span> '+rec("t"+k+"_rec","Tube")+rec("o"+k+"_rec","Ovary")+'<small>tick if received</small></h2>'+
+    '<div data-show="t'+k+'_rec"><div class="cap">Tube</div>'+
+    '<label class="text count">Length<input type="text" id="'+p+'tlen" inputmode="decimal" aria-label="Tube length in cm">cm</label>'+
+    '<div class="cap">Tube surface (tick any)</div>'+
+    TUBE_SURFACE.map(function(x){return box(p+"s_"+x[0],x[1])}).join("")+
+    '<div class="cap">Tube cut section</div>'+
+    '<label class="opt" id="'+p+'tcutNormal"><input type="radio" name="'+p+'tcut" value="normal" checked>Lumen identified, unremarkable</label>'+
+    '<label class="opt"><input type="radio" name="'+p+'tcut" value="other">Other description</label>'+
+    '<div class="sub" data-show-radio="'+p+'tcut:other"><label class="text">Tube cut section (full sentences)<textarea id="'+p+'tother" rows="2"></textarea></label></div></div>'+
+    '<div data-show="o'+k+'_rec"><div class="cap">Ovary</div>'+d("ov","Ovary measurements")+
+    '<div class="cap">Ovary surface</div><div class="row">'+r("osurf","unremarkable","Unremarkable")+r("osurf","cystically enlarged","Cystically enlarged")+'</div>'+
+    '<div class="cap">Ovary cut section, identified</div>'+
+    box(p+"gw","Grey white")+box(p+"cc","Cortical cyst")+box(p+"cl","Corpus luteum")+box(p+"ca","Corpus albicans")+
+    '<div class="row">'+r("loc","uniloculated","A uniloculated cyst")+r("loc","multiloculated","A multiloculated cyst")+'</div>'+
+    '<div class="sub" id="'+p+'cystSub">'+d("cy","Cyst measurements")+
+    '<label class="text">Which let out … fluid<input type="text" id="'+p+'fluid" placeholder="type of fluid"></label>'+
+    box(p+"wall","Inner wall is smooth")+box(p+"solid","No solid areas or papillary excrescences")+'</div></div>'+
+    '<label class="text" id="'+p+'extraWrap">Additional findings for this side (full sentences)<textarea id="'+p+'extra" rows="2"></textarea></label></section>';
+}).join("");
 function on(id){return $(id).checked}
 function val(id){return $(id).value.trim()}
 function radio(n){var r=form.querySelector('input[name="'+n+'"]:checked');return r?r.value:""}
@@ -517,6 +653,7 @@ function tubes(w){
     else{where="___ tube";w.push("Tubes: side of paramesonephric duct cysts not chosen.")}
     out.push("Paramesonephric duct cysts are seen in "+where+".");
   }
+  if(val("t_extra"))out.push(sentence(val("t_extra")));
   return out.join(" ");
 }
 
@@ -524,13 +661,187 @@ function tubes(w){
    builds "micro" (microscopy) and "full" (microscopy, impression, remarks).
    Organ order in the draft is set by the "parts" line. A new organ function
    must be added there. Line breaks are single "\n" so no blank lines appear. */
-var micro="",full="";
+/* PATCH: GROSS wording. Each function returns text or "". Unfilled measurement
+   boxes print as ___ and raise a warning. */
+function size(ids,what,w){
+  var v=ids.map(val);
+  if(v.some(function(x){return !x}))w.push("Gross: "+what+" is incomplete.");
+  return v.map(function(x){return x||"___"}).join(" x ");
+}
+function any(ids){return ids.some(function(i){return val(i)})}
+function seq(p,k){var a=[];for(var j=1;j<=k;j++)a.push(p+j);return a}
+
+function grossSpecimen(w){
+  var out=[],size_=radio("g_size"),att=radio("g_cxatt"),more=noStop(val("g_recv"));
+  if(val("g_label"))out.push("Container label: "+val("g_label"));
+  if(size_||att||more){
+    var s="Received "+(size_?size_+" ":"")+"uterus";
+    if(att)s+=" with "+att+" cervix";
+    if(more)s+=", "+more;
+    out.push(sentence(s));
+    if(!att)w.push("Gross: cervix attached or separate not chosen.");
+  }else w.push("Gross: specimen received line is empty.");
+  return out.join("\n");
+}
+
+function grossUterus(w){
+  var out=[],lead=radio("g_cxatt")==="separate"?"Uterus":"Uterus with cervix";
+  var dim=seq("g_ut",3);
+  if(val("g_wt")||any(dim)){
+    if(!val("g_wt"))w.push("Gross: uterus weight is missing.");
+    out.push(lead+" weighs "+(val("g_wt")||"___")+" gms, measures "+size(dim,"uterus measurement",w)+" cm.");
+  }else w.push("Gross: uterus weight and measurements not entered.");
+  if(val("g_cxlen"))out.push("Cervix measures "+val("g_cxlen")+" cm in length.");
+  var sf=radio("g_surf");
+  if(sf==="smooth")out.push("Surface of uterus is smooth.");
+  if(sf==="nodular")out.push("Surface of uterus is irregularly nodular.");
+  if(sf==="fibroid")out.push("Surface of uterus shows a subserous fibroid measuring "+size(seq("g_ss",3),"subserous fibroid measurement",w)+" cm, cut section of which is whitish whorled.");
+  if(sf==="fibroid"&&val("g_sstext"))out.push(sentence(val("g_sstext")));
+  if(radio("g_cut"))out.push("Uterus cut open "+radio("g_cut")+".");
+  var polyp=on("g_polyp")?"a polyp measuring "+size(seq("g_pp",3),"polyp measurement",w)+" cm":"";
+  if(on("g_cav"))out.push("Endometrial cavity identified"+(polyp?", shows "+polyp:"")+".");
+  else if(polyp)out.push("Endometrial cavity shows "+polyp+".");
+  if(val("g_et"))out.push("Endometrial thickness: "+val("g_et")+" mm.");
+  var m=radio("g_myo");
+  if(m==="unremarkable")out.push("Myometrium is unremarkable.");
+  if(m==="shows"||m==="pushed"){
+    var f=radio("g_imf"),what=f==="large"?"a large IMF":f==="multiple"?"multiple IMF, largest":"___";
+    if(!f)w.push("Gross: large or multiple IMF not chosen.");
+    out.push((m==="shows"?"Myometrium shows ":"Endometrial cavity is pushed to one side by ")+what+" measuring "+size(seq("g_im",3),"IMF measurement",w)+" cm.");
+    if(on("g_whorl"))out.push("Cut section of which is whitish whorled.");
+    var se=radio("g_serial");
+    if(se==="similar")out.push("Serial sections are similar.");
+    if(se==="cystic")out.push("Serial sections show cystic degeneration.");
+    if(se==="trab")out.push("Serial sections show a trabeculated area measuring "+size(seq("g_tr",2),"trabeculated area measurement",w)+" cm.");
+  }
+  if(val("g_myotext"))out.push(sentence(val("g_myotext")));
+  var cx=[];
+  if(on("g_cx_un"))cx.push("unremarkable");
+  if(on("g_cx_nab"))cx.push("shows tiny nabothian cysts");
+  if(on("g_cx_lip"))cx.push("lips are hypertrophied");
+  if(on("g_cx_un")&&cx.length>1)w.push("Gross: cervix is marked unremarkable and also abnormal. Please confirm.");
+  var lines=out.length?[out.join(" ")]:[];
+  var tail=[];
+  if(cx.length)tail.push("Cut section of cervix identified, "+join(cx)+".");
+  else w.push("Gross: cut section of cervix not selected.");
+  if(val("g_utextra"))tail.push(sentence(val("g_utextra")));
+  if(tail.length)lines.push(tail.join(" "));
+  return lines.join("\n");
+}
+
+function grossSide(k,w){
+  var p="g"+k+"_",n=names()[k==="a"?"A":"B"],side=n.toLowerCase(),out=[];
+  var tube=on("t"+k+"_rec"),ov=on("o"+k+"_rec");
+  if(!tube&&!ov)return "";
+  if(tube){
+    if(val(p+"tlen"))out.push(n+" tube measures "+val(p+"tlen")+" cm in length.");
+    else{out.push(n+" tube measures ___ cm in length.");w.push("Gross: "+side+" tube length is missing.")}
+    var has=function(x){return on(p+"s_"+x)};
+    var distended=has("hydro")||has("hemato"),shows=[];
+    if(has("un"))out.push("Surface unremarkable.");
+    if(distended)out.push("Surface distended.");
+    if(has("cysts"))shows.push("tiny paratubal cysts which let out watery fluid");
+    if(has("wal"))shows.push("Walthard cell nests");
+    if(shows.length)out.push("Surface shows "+join(shows)+".");
+    if(has("ster"))out.push("Evidence of sterilisation is seen.");
+    if(has("fim"))out.push("Fimbria present.");
+    if(!TUBE_SURFACE.some(function(x){return has(x[0])}))w.push("Gross: "+side+" tube surface not chosen.");
+    if(has("un")&&(distended||shows.length||has("ster")))w.push("Gross: "+side+" tube surface is marked unremarkable and also abnormal. Please confirm.");
+    if(has("hydro")&&has("hemato"))w.push("Gross: "+side+" tube has both hydrosalpinx and hematosalpinx. Please confirm.");
+    if(has("hydro"))out.push("Cut section, lumen filled with straw coloured fluid.");
+    if(has("hemato"))out.push("Cut section, lumen filled with blood.");
+    if(radio(p+"tcut")==="normal"){if(!distended)out.push("Cut section, lumen identified, unremarkable.")}
+    else if(val(p+"tother"))out.push(sentence(val(p+"tother")));
+    else w.push("Gross: "+side+" tube cut section description is empty.");
+  }
+  if(ov){
+    out.push(n+" ovary measures "+size(seq(p+"ov",3),side+" ovary measurement",w)+" cm.");
+    var os=radio(p+"osurf");
+    if(os)out.push("Surface "+os+".");
+    else w.push("Gross: "+side+" ovary surface not chosen.");
+    var c=[];
+    [["gw","grey white"],["cc","cortical cyst"],["cl","corpus luteum"],["ca","corpus albicans"]].forEach(function(x){if(on(p+x[0]))c.push(x[1])});
+    var loc=radio(p+"loc");
+    if(loc){
+      var fl=val(p+"fluid").replace(/\s*fluid\.?$/i,"");
+      if(!fl)w.push("Gross: "+side+" cyst fluid is not described.");
+      c.push("a "+loc+" cyst measuring "+size(seq(p+"cy",3),side+" cyst measurement",w)+" cm, which let out "+(fl||"___")+" fluid");
+    }
+    if(c.length)out.push("Cut section, identified "+join(c)+".");
+    else w.push("Gross: "+side+" ovary cut section not selected.");
+    if(loc){
+      if(on(p+"wall"))out.push("Inner wall is smooth.");
+      if(on(p+"solid"))out.push("No solid areas or papillary excrescences.");
+      if(!on(p+"wall")||!on(p+"solid"))w.push("Gross: check "+side+" cyst inner wall and solid areas.");
+    }
+  }
+  if(val(p+"extra"))out.push(sentence(val(p+"extra")));
+  return out.join(" ");
+}
+/* PATCH: CROSS-CHECK, gross against microscopy and impression.
+   Each entry: gross id part, words used in warnings, pattern that counts as a
+   mention in typed text. A mention is matched by words only, so "no corpus
+   luteum" would also count. */
+var XCHECK={
+  tube:[
+    {id:"wal",name:"Walthard cell nests",re:/walthard/i},
+    {id:"ster",name:"evidence of sterilisation",re:/sterili[sz]|ligation/i},
+    {id:"fim",name:"fimbria",re:/fimbri/i},
+    {id:"hydro",name:"hydrosalpinx",re:/hydrosalpinx/i},
+    {id:"hemato",name:"hematosalpinx",re:/ha?ematosalpinx/i}],
+  ovary:[
+    {id:"cl",name:"corpus luteum",re:/corpus luteum|corpora lutea/i},
+    {id:"ca",name:"corpora albicantia",re:/corpus albicans|corpora albicantia/i}]
+};
+/* true if a typed tube sentence mentions the finding and applies to side k */
+function tubeTextMentions(k,re){
+  var only=received().length===1;
+  var typed=[radio("t_mode")==="custom"?val("t_custom"):"",val("t_extra")].join(". ");
+  var oriented=radio("lat")==="lr";
+  var mine=oriented?(k==="a"?/\bright\b/i:/\bleft\b/i):(k==="a"?/\bone\b/i:/\bother\b/i);
+  var theirs=oriented?(k==="a"?/\bleft\b/i:/\bright\b/i):(k==="a"?/\bother\b/i:/\bone\b/i);
+  return typed.split(/[.;\n]+/).some(function(t){
+    return re.test(t)&&(only||mine.test(t)||/\b(both|bilateral)\b/i.test(t)||!theirs.test(t));
+  });
+}
+function crossCheck(w){
+  var n=names(),slots={x_tubes:[],x_ova:[],x_ovb:[],x_i_ova:[],x_i_ovb:[],x_i_tua:[],x_i_tub:[]};
+  function flag(slot,msg){slots[slot].push(msg);w.push(msg)}
+  ["a","b"].forEach(function(k){
+    var tube=n["tu"+k].toLowerCase(),ovaryName=n["ov"+k].toLowerCase();
+    if(on("t"+k+"_rec"))XCHECK.tube.forEach(function(c){
+      var inGross=on("g"+k+"_s_"+c.id);
+      var ticked=affected().by[k].indexOf(c.name)>-1;
+      if(inGross){
+        if(!ticked&&!tubeTextMentions(k,c.re))flag("x_tubes","Check: "+tube+" "+c.name+" is in gross but not in microscopy.");
+        if(!c.re.test(val("i_tu"+k)))flag("x_i_tu"+k,"Check: "+tube+" "+c.name+" is in gross but not in impression.");
+      }else if(ticked)flag("x_tubes","Check: "+tube+" "+c.name+" is in microscopy but not in gross.");
+    });
+    if(on("o"+k+"_rec"))XCHECK.ovary.forEach(function(c){
+      if(!on("g"+k+"_"+c.id))return;
+      var p="o"+k+"_";
+      var typed=[on(p+"cyst")?val(p+"desc"):"",val(p+"also"),val(p+"extra")].join(". ");
+      if(!on(p+c.id)&&!c.re.test(typed))flag("x_ov"+k,"Check: "+ovaryName+" "+c.name+" is in gross but not in microscopy.");
+      if(!c.re.test(val("i_ov"+k)))flag("x_i_ov"+k,"Check: "+ovaryName+" "+c.name+" is in gross but not in impression.");
+    });
+  });
+  Object.keys(slots).forEach(function(id){$(id).textContent=slots[id].join("\n");$(id).hidden=!slots[id].length});
+}
+
+var micro="",full="",grossText="";
 function update(){
   var n=names(),w=[];
   document.querySelectorAll("[data-lab]").forEach(function(e){e.textContent=n[e.dataset.lab]});
   document.querySelectorAll("[data-side]").forEach(function(e){e.textContent=n[e.dataset.side==="a"?"A":"B"]});
   document.querySelectorAll("[data-show]").forEach(function(e){e.hidden=!on(e.dataset.show)});
-  document.querySelectorAll("[data-show-radio]").forEach(function(e){var p=e.dataset.showRadio.split(":");e.hidden=radio(p[0])!==p[1]});
+  document.querySelectorAll("[data-show-radio]").forEach(function(e){var p=e.dataset.showRadio.split(":");e.hidden=p[1].split("|").indexOf(radio(p[0]))<0});
+  document.querySelectorAll("[data-mirror]").forEach(function(e){e.checked=on(e.dataset.mirror)});
+  document.querySelectorAll("[data-mirror-radio]").forEach(function(e){e.checked=e.value===radio(e.dataset.mirrorRadio)});
+  document.querySelectorAll("[data-adn]").forEach(function(e){var k=e.dataset.adn,t=n[k==="a"?"A":"B"];e.textContent=t.toLowerCase()+" tube and ovary"});
+  ["a","b"].forEach(function(k){
+    $("g"+k+"_cystSub").hidden=!radio("g"+k+"_loc");
+    $("g"+k+"_extraWrap").hidden=!(on("t"+k+"_rec")||on("o"+k+"_rec"));
+  });
   $("leioSub").hidden=!radio("m_leio");
   var r=received();
   $("tubeBody").hidden=!r.length;
@@ -543,6 +854,12 @@ function update(){
     .filter(function(m){return !on(m[0])}).map(function(m){return n[m[1]].toLowerCase()});
   if(missing.length)w.push("Not marked as received, so not reported: "+missing.join(", ")+".");
 
+  var gw=[];
+  grossText=[grossSpecimen(gw),grossUterus(gw),grossSide("a",gw),grossSide("b",gw)].filter(Boolean).join("\n");
+  $("grossPreview").textContent=grossText;
+  var xw=[];crossCheck(xw);
+  w=xw.concat(gw,w);
+  ["a","b"].forEach(function(k){$("g"+k+"_tcutNormal").hidden=on("g"+k+"_s_hydro")||on("g"+k+"_s_hemato")});
   var uterus=[endometrium(w),myometrium(w)];
   var parts=[cervix(w)].concat([uterus.filter(Boolean).join(" ")],[ovary("a",w),ovary("b",w),tubes(w)]);
   micro=parts.filter(Boolean).join($("split").checked?"\n":" ");
@@ -559,12 +876,20 @@ function update(){
     if(v)lines.push("• "+r[0]+": "+v);
     else w.push("Impression: "+r[0].toLowerCase()+" is blank.");
   });
-  full="Microscopy:\n"+micro+(lines.length?"\nImpression:\n"+lines.join("\n"):"")+(val("remarks")?"\nRemarks:\n"+val("remarks").replace(/\n\s*\n/g,"\n"):"");
+  full=(grossText?"Gross description:\n"+grossText+"\n":"")+"Microscopy:\n"+micro+(lines.length?"\nImpression:\n"+lines.join("\n"):"")+(val("remarks")?"\nRemarks:\n"+val("remarks").replace(/\n\s*\n/g,"\n"):"");
   $("warn").innerHTML="";
   w.forEach(function(t){var li=document.createElement("li");li.textContent=t;$("warn").appendChild(li)});
 }
 
 /* PATCH: EVENTS AND BUTTONS. Normally no change is needed below this line. */
+/* copies the gross-section duplicates onto the real controls before update() runs */
+function mirror(e){
+  var t=e.target;
+  if(t.dataset.mirror)$(t.dataset.mirror).checked=t.checked;
+  if(t.dataset.mirrorRadio&&t.checked)form.querySelector('input[name="'+t.dataset.mirrorRadio+'"][value="'+t.value+'"]').checked=true;
+}
+form.addEventListener("input",mirror,true);
+form.addEventListener("change",mirror,true);
 /* clicking a selected sub-option a second time clears it */
 var wasChecked=false;
 form.addEventListener("pointerdown",function(e){
@@ -587,8 +912,9 @@ function fallback(text){
   t.remove();
   if(ok)status("Copied.");
   else{
-    $("preview").textContent=text;
-    var r=document.createRange();r.selectNodeContents($("preview"));
+    var shown=$(text===grossText?"grossPreview":"preview");
+    shown.textContent=text;
+    var r=document.createRange();r.selectNodeContents(shown);
     var s=getSelection();s.removeAllRanges();s.addRange(r);
     status("Automatic copy was blocked. The text is selected: press Ctrl+C or Cmd+C.");
   }
@@ -598,6 +924,7 @@ function copy(text){
     navigator.clipboard.writeText(text).then(function(){status("Copied.")},function(){fallback(text)});
   else fallback(text);
 }
+$("copyGross").addEventListener("click",function(){copy(grossText)});
 $("copyMicro").addEventListener("click",function(){copy(micro)});
 $("copyAll").addEventListener("click",function(){copy(full)});
 var armed=null;
